@@ -2,6 +2,10 @@ import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
   createRegionsWorkflow,
+  createShippingOptionsWorkflow,
+  createShippingProfilesWorkflow,
+  createStockLocationsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
   updateStoresWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { ExecArgs } from "@medusajs/framework/types";
@@ -13,7 +17,8 @@ import {
 
 /**
  * Adds the tarot reading products, and lets the store sell in rupiah: it enables
- * IDR and creates an Indonesia region when they are missing. Safe to run on a store that already has
+ * IDR, and creates an Indonesia region and a free WhatsApp delivery option there
+ * when they are missing. Safe to run on a store that already has
  * data: products whose handle already exists are left untouched.
  *
  * Usage: yarn seed:tarot
@@ -34,6 +39,9 @@ const CATEGORY_NAME = "Tarot Readings";
 
 const NOT_COVERED =
   "We do not read on health, gambling or the financial markets.";
+
+const DELIVERY =
+  "Sent to you by WhatsApp, free of charge. Please leave your WhatsApp number in the phone field at checkout.";
 
 const readings: TarotReading[] = [
   {
@@ -186,6 +194,18 @@ export default async function seedTarotReadings({ container }: ExecArgs) {
     logger.info("Created the Indonesia region.");
   }
 
+  const { data: shippingOptions } = await query.graph({
+    entity: "shipping_option",
+    fields: ["id", "service_zone.geo_zones.country_code"],
+  });
+  const deliversToIndonesia = shippingOptions.some((option) =>
+    option.service_zone?.geo_zones?.some((zone) => zone?.country_code === "id")
+  );
+  if (!deliversToIndonesia) {
+    await addWhatsAppDelivery(container, salesChannelId);
+    logger.info("Added free WhatsApp delivery for Indonesia.");
+  }
+
   const { data: existing } = await query.graph({
     entity: "product",
     fields: ["handle"],
@@ -224,7 +244,7 @@ export default async function seedTarotReadings({ container }: ExecArgs) {
         return {
           title: reading.title,
           subtitle: reading.subtitle,
-          description: reading.description,
+          description: `${reading.description}\n\n${DELIVERY}`,
           handle: reading.handle,
           status: ProductStatus.PUBLISHED,
           category_ids: [categoryId],
@@ -253,4 +273,86 @@ export default async function seedTarotReadings({ container }: ExecArgs) {
   });
 
   logger.info(`Added ${missing.length} tarot readings.`);
+}
+
+// Checkout always asks for a delivery method, so readings need one even though
+// nothing is shipped. Indonesia only: elsewhere it would also be offered for
+// physical products.
+async function addWhatsAppDelivery(
+  container: ExecArgs["container"],
+  salesChannelId: string
+) {
+  const remoteLink = container.resolve(ContainerRegistrationKeys.REMOTE_LINK);
+  const fulfillmentModuleService = container.resolve(Modules.FULFILLMENT);
+
+  let [shippingProfile] = await fulfillmentModuleService.listShippingProfiles({
+    type: "default",
+  });
+  if (!shippingProfile) {
+    const { result } = await createShippingProfilesWorkflow(container).run({
+      input: { data: [{ name: "Default", type: "default" }] },
+    });
+    shippingProfile = result[0];
+  }
+
+  const {
+    result: [location],
+  } = await createStockLocationsWorkflow(container).run({
+    input: {
+      locations: [
+        {
+          name: "Online readings",
+          address: { country_code: "ID", address_1: "" },
+        },
+      ],
+    },
+  });
+
+  const fulfillmentSet = await fulfillmentModuleService.createFulfillmentSets({
+    name: "WhatsApp delivery",
+    type: "shipping",
+    service_zones: [
+      {
+        name: "Indonesia",
+        geo_zones: [{ country_code: "id", type: "country" }],
+      },
+    ],
+  });
+
+  await remoteLink.create([
+    {
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" },
+    },
+    {
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: fulfillmentSet.id },
+    },
+  ]);
+
+  await linkSalesChannelsToStockLocationWorkflow(container).run({
+    input: { id: location.id, add: [salesChannelId] },
+  });
+
+  await createShippingOptionsWorkflow(container).run({
+    input: [
+      {
+        name: "WhatsApp",
+        price_type: "flat",
+        provider_id: "manual_manual",
+        service_zone_id: fulfillmentSet.service_zones[0].id,
+        shipping_profile_id: shippingProfile.id,
+        type: {
+          label: "WhatsApp",
+          description: "Your reading is sent to your WhatsApp number.",
+          code: "whatsapp",
+        },
+        prices: [{ currency_code: "idr", amount: 0 }],
+        rules: [
+          { attribute: "enabled_in_store", value: "true", operator: "eq" },
+          { attribute: "is_return", value: "false", operator: "eq" },
+        ],
+      },
+    ],
+  });
 }
