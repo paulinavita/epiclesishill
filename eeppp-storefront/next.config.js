@@ -2,6 +2,11 @@ const checkEnvVariables = require("./check-env-variables")
 
 checkEnvVariables()
 
+// Product images uploaded to, or seeded in, the backend are served by it.
+const backendUrl = new URL(
+  process.env.MEDUSA_BACKEND_URL || "http://localhost:9000"
+)
+
 /**
  * @type {import('next').NextConfig}
  */
@@ -20,6 +25,11 @@ const nextConfig = {
   },
   images: {
     remotePatterns: [
+      {
+        protocol: backendUrl.protocol.replace(":", ""),
+        hostname: backendUrl.hostname,
+        port: backendUrl.port,
+      },
       {
         protocol: "http",
         hostname: "localhost",

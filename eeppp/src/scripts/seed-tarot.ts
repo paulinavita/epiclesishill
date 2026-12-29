@@ -56,7 +56,7 @@ Questions people ask:
 
 ${NOT_COVERED}
 
-6 cards drawn, 4-5 minute reading.`,
+3 cards drawn: the problem, its cause and your next step. 4-5 minute reading.`,
     prices: { idr: 75_000, eur: 4, usd: 4 },
     topics: ["Love", "Work", "Other"],
   },
@@ -70,7 +70,7 @@ Choose this one when the short answer will not be enough.
 
 ${NOT_COVERED}
 
-8 cards drawn, 8-10 minute reading.`,
+5 cards drawn: the problem, its cause, what keeps it going, what can help and your next step. 8-10 minute reading.`,
     prices: { idr: 125_000, eur: 6.5, usd: 7 },
     topics: ["Love", "Work", "Other"],
   },
@@ -85,7 +85,7 @@ In this reading we look at:
 - What he or she brings to it
 - What is between you, and where it is heading
 
-12 cards drawn, 8-10 minute reading.`,
+7 cards drawn: 2 for you, 2 for them and 3 for what is between you. 8-10 minute reading.`,
     prices: { idr: 225_000, eur: 11.5, usd: 12 },
   },
   {
@@ -100,7 +100,7 @@ In this reading we look at:
 3. Its shadow side
 4. What to look after
 
-6 cards drawn, 8-10 minute reading.`,
+4 cards drawn, one for each point. 8-10 minute reading.`,
     prices: { idr: 150_000, eur: 7.5, usd: 8 },
   },
   {
@@ -111,7 +111,7 @@ In this reading we look at:
 
 Good for a birthday, a new year, or the start of something new.
 
-12 cards drawn, 8-10 minute reading.`,
+12 cards drawn, one for each month. 8-10 minute reading.`,
     prices: { idr: 325_000, eur: 16.5, usd: 17.5 },
   },
   {
@@ -126,7 +126,7 @@ In this reading we look at:
 - Your purpose in this life
 - An affirmation to keep with you
 
-9 cards drawn: 3 for your past life, 3 for your life purpose and 3 for your affirmation. 10-12 minute reading.`,
+4 cards drawn, one for each point. 10-12 minute reading.`,
     prices: { idr: 250_000, eur: 12.5, usd: 13.5 },
   },
 ];
@@ -140,7 +140,7 @@ export default async function seedTarotReadings({ container }: ExecArgs) {
     process.env.MEDUSA_BACKEND_URL || "http://localhost:9000"
   ).replace(/\/$/, "");
   const imageUrl = (handle: string, name: "cover" | "spread") =>
-    `${backendUrl}/static/tarot/${handle}-${name}.jpg`;
+    `${backendUrl}/static/tarot/${handle}-${name}.webp`;
 
   // The relation has to be asked for: without it the currencies look empty, and
   // the update below would replace them instead of adding to them.
